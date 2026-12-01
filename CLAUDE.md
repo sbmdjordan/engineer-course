@@ -9,7 +9,8 @@ An offline phone app that teaches building software from zero, with **job tryout
 
 ## Decisions (and why)
 - **Stage 1 is Python only.** The other AI's roadmap put JavaScript, TypeScript and Python in Stage 1. Teaching two languages at once confuses a beginner, and Python is what automation and AI work uses. JavaScript arrives in Stage 2 (apps), where it's needed.
-- **Phone for the lessons, laptop for the projects.** Each stage ends with a laptop project built with Claude Code, put on GitHub with a five-line write-up. **Those projects are the evidence for job applications. The lessons are not.** Told to Jordan 2026-12-01.
+- **Lessons work on phone or laptop, both offline** (laptop: open the link once in Chrome/Edge, optionally Install from the address bar). Progress is per device; the backup screen moves it. **Only steps marked `laptop: true` need the laptop** (they show a "💻 On your laptop" banner).
+- **Lessons on either device, projects on the laptop.** Each stage ends with a laptop project built with Claude Code, put on GitHub with a five-line write-up. **Those projects are the evidence for job applications. The lessons are not.** Told to Jordan 2026-12-01.
 - **No backend, no accounts.** Progress lives in the browser storage of whichever device he uses. A backup/restore screen moves it between devices. Keep it that way unless he asks for sync.
 - **Course length (estimate):** Stage 1 about 3 weeks at 20 minutes a day. All five stages with projects about 6 months at an hour a day.
 - **This repo is public** (free Pages needs it). Keep career context, pay targets and personal reasoning out of this file; that lives in Claude's private memory (`engineer-course.md`).
@@ -61,7 +62,7 @@ Profile: deployed (static, GitHub Pages) · Jordan only · no logins · progress
 - 47 Add — this file.
 
 ## Current status
-2026-12-01: Stage 1 and tryouts built, all tests passing locally. See the top block for the live URL.
+2026-12-01: Stage 1 and tryouts live. Full smoke test passed against the live URL, offline included.
 
 ## Next steps
 - Jordan: open the link on his phone, add to home screen, wait for "Works offline ✓", start lesson 1 and do at least 3 tryouts.

@@ -161,6 +161,12 @@ def main():
         prog = page.evaluate("JSON.parse(localStorage.getItem('ec_progress_v1'))")
         ok(prog["lessons"].get("s1-01") is not None, "junk restore refused, progress kept")
 
+        # The laptop project is clearly marked.
+        page.goto(url + "#/lesson/s1-13")
+        page.evaluate("lessonState = {id: 's1-13', i: 4}; render()")
+        ok(page.locator(".laptop").count() == 1, "laptop project shows the laptop banner")
+        page.screenshot(path=os.path.join(SHOTS, "laptop.png"), full_page=True)
+
         # Internet off: the app and Python still work.
         ctx.set_offline(True)
         page.goto(url + "#/lesson/s1-02")

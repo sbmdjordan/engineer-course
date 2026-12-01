@@ -1,7 +1,7 @@
 'use strict';
 // Saves every file on the phone so the course works with no internet.
 // Bump VERSION whenever any file changes, or phones keep the old copy.
-const VERSION = 'ec-4d3fbf8933';
+const VERSION = 'ec-77b1e2c8f3';
 const FILES = [
   './',
   'index.html',

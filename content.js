@@ -1,6 +1,7 @@
 'use strict';
 // All course content. Text uses: `code`, **bold**, *italic*, "- " bullet lines, "1. " numbered lines.
-// Step types: learn {text, code?} · mcq {q, code?, options, answer, why?} · recall {q, a, code?}
+// Everything is done on the phone EXCEPT steps marked laptop: true (shown with a banner).
+// Step types: learn {text, code?, laptop?} · mcq {q, code?, options, answer, why?} · recall {q, a, code?}
 //             code {task, starter, check, hint, solution}
 // Checks are Python run after the learner's code, in the same namespace, with:
 //   _out (what was printed) · _code (their code) · _run(src) → printed text · _call(fn, *args) → (printed, returned)
@@ -235,7 +236,7 @@ const STAGES = [
             hint: 'for c in companies: then s = score(c), then if s >= 70: print(f"{c[\'name\']}: {s}")',
             solution: `def score(company):\n    points = 0\n    if company["employees"] >= 10 and company["employees"] <= 200:\n        points = points + 50\n    if company["hiring"]:\n        points = points + 30\n    if company["country"] == "UK":\n        points = points + 20\n    return points\n\ncompanies = [\n    {"name": "Northwind", "employees": 45, "hiring": True, "country": "UK"},\n    {"name": "Kumo", "employees": 900, "hiring": True, "country": "Japan"},\n    {"name": "Brightside", "employees": 12, "hiring": False, "country": "UK"},\n    {"name": "Lago", "employees": 150, "hiring": True, "country": "Italy"},\n    {"name": "Tiny Co", "employees": 3, "hiring": False, "country": "UK"},\n]\n\nfor c in companies:\n    s = score(c)\n    if s >= 70:\n        print(f"{c['name']}: {s}")` },
           { t: 'recall', q: 'What are the three parts of a research tool?', a: 'Get the data. Score or filter each row. Report the results.' },
-          { t: 'learn', text: "**Your laptop project for this stage**\n\nWith Claude Code, build a tool that pulls real company data (from a website or an API), scores each company, and saves a report to a file.\n\nThe rule: you must be able to explain every line. Anything you can't, ask Claude to explain until you can. That's what an interviewer will ask you to do.\n\n**Make it count as evidence**\n- Use real data from the kind of company you want to work for.\n- Put it on GitHub.\n- Write five lines: the problem, what you built, what it found, what you'd do next, what you learned.\n\nThat write-up is what you send with applications." },
+          { t: 'learn', laptop: true, text: "**Your laptop project for this stage**\n\nWith Claude Code, build a tool that pulls real company data (from a website or an API), scores each company, and saves a report to a file.\n\nThe rule: you must be able to explain every line. Anything you can't, ask Claude to explain until you can. That's what an interviewer will ask you to do.\n\n**Make it count as evidence**\n- Use real data from the kind of company you want to work for.\n- Put it on GitHub.\n- Write five lines: the problem, what you built, what it found, what you'd do next, what you learned.\n\nThat write-up is what you send with applications." },
         ],
       },
     ],

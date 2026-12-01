@@ -293,7 +293,7 @@ function viewHome() {
 
   const today = el('section', { class: 'card today' },
     el('h2', {}, 'Today'),
-    el('p', { class: 'muted' }, 'Reviews first, then one new lesson.'),
+    el('p', { class: 'muted' }, 'Reviews first, then one new lesson. Everything here is phone work, unless it says 💻 On your laptop.'),
     due > 0
       ? el('a', { class: 'btn primary wide', href: '#/review' }, `Review · ${due} due`)
       : el('div', { class: 'muted small' }, 'No reviews due. ✓'),
@@ -389,7 +389,9 @@ function viewLesson(id) {
 
   let body;
   if (step.t === 'learn') {
-    body = [prose(step.text), step.code ? codeRunner(step.code) : null];
+    body = [
+      step.laptop ? el('div', { class: 'laptop' }, '💻 On your laptop', el('span', {}, 'Do this with Claude Code, not on your phone.')) : null,
+      prose(step.text), step.code ? codeRunner(step.code) : null];
     enable();
   } else if (step.t === 'mcq') {
     body = mcq(step, enable);

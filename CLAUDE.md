@@ -24,7 +24,7 @@ His brand's look without the name or logo: cream pages, white cards with hairlin
 - Python runs in the browser via **Pyodide 0.26.4, self-hosted in `pyodide/`** (~14MB, pinned). It runs in a background worker, so a never-ending loop gets stopped after 5 seconds and Python restarts.
 - Exercises: the learner's code runs, then the step's `check` Python runs in the same namespace with `_out`, `_code`, `_run(src)` and `_call(fn, *args)`. A failed `assert` message is shown to him, so **write assert messages in plain English**.
 - Reviews: every `recall` step becomes a card keyed `<lesson id>:r<n>`. **Never rename lesson ids or reorder recall steps inside a lesson**, or his scheduled cards orphan. Gaps: 1, 2, 4, 8, 16, 32, 64 days. A miss resets to tomorrow and repeats once in the same session.
-- Tryouts: intro → 2–3 scenario questions → "how did that feel" 1–5. After 3 ratings, home shows his top job and that job's stage order.
+- Tryouts: intro → 2–3 scenario questions → "how did that feel" 1–5. After 3 ratings, home shows his top job and that job's stage order. **A tie at the top never defaults:** home says it's a tie and offers "Pick between them", a two-at-a-time knockout. The winner gets `pickedAt`; re-rating any tied job afterwards reopens the tie. (2026-12-01: Jordan rated four jobs "Energised" and it silently showed GTM because GTM is first in the list.)
 - Phone typing aids: symbol key bar, Enter keeps the indent (+4 after a colon), curly quotes are straightened.
 
 ## Commands (run from this folder)
@@ -84,4 +84,5 @@ Profile (re-run 2026-12-01 when sync added a server): static app on GitHub Pages
 - 2026-12-01 — `replaceChildren(null)` prints the word "null"; filter before passing. Why: it showed on the home screen.
 - 2026-12-01 — Don't order the course around a target job until the tryouts say which. Why: the learner pushed back on a fixed order.
 - 2026-12-01 — Never put `overflow: hidden` on a box that contains a `position: sticky` child; the child sticks to the box, not the screen. Why: the symbol keys covered the first line of code from day one, and only a measured check caught it (now in the smoke test).
+- 2026-12-01 — Any "top" pick from sorted results must handle ties explicitly. Why: a stable sort quietly made list order the tiebreaker and told the learner GTM was his job.
 - 2026-12-01 — For sync, use storage that always returns the latest copy (Durable Objects), not KV. Why: KV's stale reads let one device overwrite the other's newer progress; caught on the second test run, not the first, so run sync tests more than once.

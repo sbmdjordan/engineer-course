@@ -191,6 +191,8 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var
   border-radius: 14px; border: 1.5px solid var(--line-strong); background: var(--card); color: var(--ink);
   font: 600 16px var(--body); cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
+.choice.pick { display: grid; gap: 4px; padding: 16px; }
+.choice.pick b { font: 800 19px var(--display); }
 .choice.right { border-color: var(--action); background: var(--mint-tint); }
 .choice.wrong { border-color: var(--bad); background: var(--bad-tint); }
 .choice:disabled { color: var(--ink); opacity: 1; }

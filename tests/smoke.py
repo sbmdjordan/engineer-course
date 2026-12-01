@@ -240,6 +240,26 @@ def main():
             page.get_by_role("button", name=rating).click()
         expect(page.get_by_text("Leaning towards:")).to_be_visible()
         ok("GTM Engineer" in page.locator(".leaning").inner_text(), "leaning shows top-rated job")
+
+        # A tie at the top must NOT default to whichever job is first in the list.
+        rate(page, url, "aiproduct", "Energised me")
+        rate(page, url, "automation", "Energised me")
+        lean = page.locator(".leaning").inner_text()
+        ok("A tie" in lean and "Leaning towards" not in lean, "a tie asks you to pick instead of defaulting")
+        page.get_by_role("link", name="Pick between them").click()
+        page.get_by_role("button", name="AI Automation Engineer").click()  # round 1: GTM vs AI Automation
+        page.get_by_role("button", name="AI Product Engineer").click()     # round 2: AI Automation vs AI Product
+        expect(page.get_by_text("Leaning towards:")).to_be_visible()
+        lean = page.locator(".leaning").inner_text()
+        ok("Leaning towards: AI Product Engineer" in lean and "Close behind" in lean, "picking breaks the tie")
+        # Re-rating one of the tied jobs afterwards re-opens the question rather than keeping a stale pick.
+        page.wait_for_timeout(20)
+        rate(page, url, "gtm", "Energised me")
+        ok("A tie" in page.locator(".leaning").inner_text(), "re-rating a tied job asks again")
+        page.get_by_role("link", name="Pick between them").click()
+        page.get_by_role("button", name="GTM Engineer").click()
+        page.get_by_role("button", name="GTM Engineer").click()
+        ok("Leaning towards: GTM Engineer" in page.locator(".leaning").inner_text(), "new pick wins")
         page.screenshot(path=os.path.join(SHOTS, "home-after.png"), full_page=True)
 
         # Restore refuses junk and keeps progress.

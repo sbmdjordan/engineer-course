@@ -354,14 +354,22 @@ function viewHome() {
 
   // Job tryouts + what they point to
   const rated = ROLES.filter((r) => P.roles[r.id]).sort((a, b) => P.roles[b.id].rating - P.roles[a.id].rating);
-  const top = rated.length >= 3 ? rated[0] : null;
+  const { top, tied } = leaningFrom(rated);
   const leaning = el('div', { class: 'leaning' });
-  if (top) {
+  if (rated.length >= 3 && !top) {
+    leaning.append(
+      el('p', {}, 'A tie: ', el('b', {}, tied.map((r) => r.title).join(', ')), ' all scored the same.'),
+      el('a', { class: 'btn primary wide', href: '#/pick' }, 'Pick between them'),
+      el('p', { class: 'small muted' }, 'Two at a time: which would you rather do most days? About a minute.'));
+  } else if (top) {
     const order = top.learn.map((n) => STAGES.find((s) => s.id === n).title);
+    const behind = tied.filter((r) => r !== top);
     leaning.append(
       el('p', {}, 'Leaning towards: ', el('b', {}, top.title)),
+      behind.length ? el('p', { class: 'small' }, 'Close behind: ' + behind.map((r) => r.title).join(', ') + '.') : null,
       el('p', { class: 'small' }, 'For that job, learn next: ' + order.join(' → ') + '.'),
-      el('p', { class: 'small muted' }, 'This is a first signal. To test it properly, build one small real project like that job\'s work on your laptop.'));
+      el('p', { class: 'small muted' }, 'This is a first signal. To test it properly, build one small real project like that job\'s work on your laptop.'),
+      behind.length ? el('p', { class: 'small' }, el('a', { href: '#/pick' }, 'Choose again')) : null);
   } else {
     leaning.append(el('p', { class: 'small muted' }, rated.length ? `Try ${3 - rated.length} more to see a pattern.` : 'Try at least 3 to see which work gives you energy. About 3 minutes each.'));
   }
@@ -385,6 +393,54 @@ function viewHome() {
 
   main().replaceChildren(...[installHint()].filter(Boolean), today, lessons, jobs, later,
     el('p', { class: 'center small' }, el('a', { href: '#/backup' }, 'Back up or move my progress')));
+}
+
+// The leading job. A tie at the top only resolves once you've picked between those jobs,
+// and only if that pick happened after the last time any of them was rated.
+function leaningFrom(rated) {
+  if (rated.length < 3) return { top: null, tied: [] };
+  const best = P.roles[rated[0].id].rating;
+  const tied = rated.filter((r) => P.roles[r.id].rating === best);
+  if (tied.length === 1) return { top: tied[0], tied };
+  const picked = tied.filter((r) => P.roles[r.id].pickedAt).sort((a, b) => P.roles[b.id].pickedAt - P.roles[a.id].pickedAt)[0];
+  if (!picked) return { top: null, tied };
+  const pickedAt = P.roles[picked.id].pickedAt;
+  const fresh = tied.every((r) => r === picked || (P.roles[r.id].ratedAt || P.roles[r.id].t || 0) <= pickedAt);
+  return { top: fresh ? picked : null, tied };
+}
+
+// Knockout between tied jobs: the winner of each pair meets the next one.
+let pickState = null;
+function viewPick() {
+  const rated = ROLES.filter((r) => P.roles[r.id]).sort((a, b) => P.roles[b.id].rating - P.roles[a.id].rating);
+  const { tied } = leaningFrom(rated);
+  if (tied.length < 2) { location.hash = '#/'; return; }
+  if (!pickState) pickState = { champ: tied[0], queue: tied.slice(1), round: 1, rounds: tied.length - 1 };
+  const s = pickState;
+  const choose = (winner) => {
+    s.champ = winner;
+    s.queue.shift();
+    s.round += 1;
+    if (!s.queue.length) {
+      const now = Date.now();
+      P.roles[winner.id] = { ...P.roles[winner.id], pickedAt: now, t: now };
+      save();
+      pickState = null;
+      toast(`${winner.title} it is`);
+      location.hash = '#/';
+      return;
+    }
+    render(); window.scrollTo(0, 0);
+  };
+  const card = (r) => el('button', { class: 'choice pick', type: 'button', onclick: () => choose(r) },
+    el('b', {}, r.title), el('span', { class: 'small muted' }, r.what));
+  main().replaceChildren(
+    el('div', { class: 'progress' }, el('div', { style: `width:${((s.round - 1) / s.rounds) * 100}%` })),
+    el('p', { class: 'crumb' }, el('a', { href: '#/', onclick: () => { pickState = null; } }, '‹ Home'), ` · Pick ${s.round} of ${s.rounds}`),
+    el('section', { class: 'card step' },
+      el('h2', { class: 'q' }, 'Which would you rather do most days?'),
+      el('p', { class: 'muted small' }, 'Go with your gut.'),
+      el('div', { class: 'choices' }, card(s.champ), card(s.queue[0]))));
 }
 
 const RATING_LABELS = { 1: 'Drained me', 2: 'A bit draining', 3: 'Neutral', 4: 'Some energy', 5: 'Energised me' };
@@ -532,7 +588,7 @@ function viewRole(id) {
       el('p', { class: 'muted small' }, `Imagine doing ${role.title.toLowerCase()} work most days. Go with your gut.`),
       el('div', { class: 'choices' }, [5, 4, 3, 2, 1].map((n) => el('button', {
         class: `choice${prev === n ? ' right' : ''}`, type: 'button',
-        onclick: () => { P.roles[id] = { rating: n, date: SRS.today(), t: Date.now() }; save(); roleState = null; location.hash = '#/'; toast('Saved'); },
+        onclick: () => { const now = Date.now(); P.roles[id] = { rating: n, date: SRS.today(), ratedAt: now, t: now }; save(); roleState = null; location.hash = '#/'; toast('Saved'); },
       }, RATING_LABELS[n]))),
     ];
     next.remove();
@@ -645,12 +701,14 @@ function render() {
   if (view !== 'lesson') lessonState = lessonState && lessonState.id === id ? lessonState : null;
   if (view !== 'review') reviewState = null;
   if (view !== 'role') roleState = null;
+  if (view !== 'pick') pickState = null;
   if (!view) viewHome();
   else if (view === 'lesson') viewLesson(id);
   else if (view === 'review') viewReview();
   else if (view === 'role') viewRole(id);
   else if (view === 'backup') viewBackup();
   else if (view === 'sync') viewSync();
+  else if (view === 'pick') viewPick();
   else viewMissing();
 }
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });

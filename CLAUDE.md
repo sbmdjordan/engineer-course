@@ -64,6 +64,11 @@ Profile: deployed (static, GitHub Pages) · Jordan only · no logins · progress
 ## Current status
 2026-12-01: Stage 1 and tryouts live. Full smoke test passed against the live URL, offline included.
 
+**Sync between devices: BUILT, NOT LIVE (uncommitted in the working tree).** Asked for 2026-12-01 ("progress doesn't move between devices — make it so").
+- Design: tap "Start sync" on one device to get a 16-character code, then type it on the other. No accounts. A Cloudflare Worker + KV (`sync-server/`) stores one progress copy per code. Merge = newest change per item wins (every record has `t`), so offline edits on both devices survive. `sync.js` = merge + client; app syncs on open, on return to the app, on reconnect, and 2s after any change.
+- Blocked on: Jordan finishing `wrangler login` (Cloudflare sign-in opened in his browser, free account). Then: `npx wrangler@4 kv namespace create SYNC` in `sync-server/`, put the id in `wrangler.toml`, `npx wrangler@4 deploy`, set `URL_BASE` in `sync.js` to the real workers.dev URL, `node tools/version.js`, run both tests (the smoke test now includes a two-device sync test), commit, push, smoke the live URL.
+- Robustness for this change: the code is the only key (80 random bits); size cap 200KB, shape checked, rate limit 60/min per IP, copies expire after ~13 months unused, Cloudflare logs on. Add to accounts.md once the account exists.
+
 ## Next steps
 - Jordan: open the link on his phone, add to home screen, wait for "Works offline ✓", start lesson 1 and do at least 3 tryouts.
 - Build Stage 2–5 lessons **in the order his top tryout job gives** (home screen shows it), once he's through Stage 1 or asks.

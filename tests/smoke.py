@@ -27,6 +27,74 @@ def serve():
     return f"http://127.0.0.1:{srv.server_address[1]}/"
 
 
+def rate(page, url, rid, rating):
+    page.goto(url + f"#/role/{rid}")
+    page.get_by_role("button", name="Try the work").click()
+    while page.get_by_role("button", name="Continue").count():
+        page.locator(".choice").first.click()
+        page.get_by_role("button", name="Continue").click()
+    page.get_by_role("button", name=rating).click()
+
+
+def roles_of(page):
+    return set(page.evaluate("Object.keys(P.roles)"))
+
+
+def sync_test(browser, p, url, ok):
+    """Two devices (separate storage) share one sync code, including offline edits on both."""
+    a_ctx = browser.new_context(**p.devices["iPhone 13"])
+    b_ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    a, b = a_ctx.new_page(), b_ctx.new_page()
+
+    a.goto(url + "#/sync")
+    a.get_by_role("button", name="Start sync on this device").click()
+    expect(a.locator(".sync-code")).to_be_visible(timeout=20000)
+    code = a.locator(".sync-code").inner_text()
+    expect(a.get_by_text("Synced with your other devices ✓")).to_be_visible(timeout=20000)
+    ok(len(code.replace("-", "")) == 16, "first device gets a 16-character code")
+    a.screenshot(path=os.path.join(SHOTS, "sync-on.png"), full_page=True)
+
+    rate(a, url, "gtm", "Energised me")
+    a.wait_for_timeout(3500)  # sync runs 2s after a change
+
+    # Wrong code is refused, not silently accepted.
+    b.goto(url + "#/sync")
+    b.get_by_label("Sync code").fill("ZZZZ-ZZZZ-ZZZZ-ZZZZ")
+    b.get_by_role("button", name="Join").click()
+    expect(b.get_by_text("No progress found for that code")).to_be_visible(timeout=20000)
+    ok(b.evaluate("Sync.getCode()") is None, "wrong code refused")
+
+    # Second device joins (typed loosely, lower case with spaces) and gets the first device's progress.
+    rate(b, url, "founder", "Neutral")  # something done on B before joining must survive
+    b.goto(url + "#/sync")
+    b.get_by_label("Sync code").fill(code.lower().replace("-", " "))
+    b.get_by_role("button", name="Join").click()
+    expect(b.get_by_text("Joined.")).to_be_visible(timeout=20000)
+    ok(roles_of(b) >= {"gtm", "founder"}, "second device has both devices' progress after joining")
+    a.evaluate("runSync()")
+    a.wait_for_timeout(2500)
+    ok(roles_of(a) >= {"gtm", "founder"}, "first device gets what the second did before joining")
+
+    # Both offline-edit, then reconnect: nothing lost.
+    a_ctx.set_offline(True)
+    rate(a, url, "growth", "Neutral")
+    rate(b, url, "internal", "Drained me")
+    b.wait_for_timeout(3500)
+    a_ctx.set_offline(False)
+    a.evaluate("window.dispatchEvent(new Event('online'))")
+    a.wait_for_timeout(4000)
+    b.evaluate("runSync()")
+    b.wait_for_timeout(3000)
+    want = {"gtm", "founder", "growth", "internal"}
+    ok(roles_of(a) == want, f"first device has everything after reconnecting ({sorted(roles_of(a))})")
+    ok(roles_of(b) == want, f"second device has everything after reconnecting ({sorted(roles_of(b))})")
+    b.goto(url + "#/")
+    expect(b.get_by_text("Synced with your other devices ✓")).to_be_visible(timeout=20000)
+    ok(True, "home shows synced")
+    a_ctx.close()
+    b_ctx.close()
+
+
 def main():
     url = sys.argv[1] if len(sys.argv) > 1 else serve()
     os.makedirs(SHOTS, exist_ok=True)
@@ -166,6 +234,8 @@ def main():
         page.evaluate("lessonState = {id: 's1-13', i: 4}; render()")
         ok(page.locator(".laptop").count() == 1, "laptop project shows the laptop banner")
         page.screenshot(path=os.path.join(SHOTS, "laptop.png"), full_page=True)
+
+        sync_test(browser, p, url, ok)
 
         # Internet off: the app and Python still work.
         ctx.set_offline(True)

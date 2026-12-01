@@ -168,6 +168,9 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: ui-
 .choice:disabled { color: var(--text); opacity: 1; }
 .answer { background: var(--note-bg); border-radius: 10px; padding: 12px; margin-top: 10px; }
 
+.sync-line { margin: 12px 0 0; }
+.sync-code { font: 700 22px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.04em; text-align: center; background: var(--note-bg); border-radius: 10px; padding: 14px 8px; margin: 12px 0 0; word-break: break-all; }
+.code-field { width: 100%; min-height: 48px; font: 18px ui-monospace, Menlo, Consolas, monospace; text-transform: uppercase; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
 .backup { width: 100%; font: 13px ui-monospace, Menlo, Consolas, monospace; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
 
 .toast {

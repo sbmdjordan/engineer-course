@@ -59,10 +59,51 @@ function loadProgress() {
   return blank();
 }
 let P = loadProgress();
-function save() {
+function saveLocal() {
   try { localStorage.setItem(KEY, JSON.stringify(P)); }
-  catch (e) { toast("Couldn't save progress on this phone"); }
+  catch (e) { toast("Couldn't save progress on this device"); }
 }
+function save() { saveLocal(); scheduleSync(); }
+
+// ---- sync between devices (only when a sync code is set)
+const syncState = { status: 'off', at: null };
+let syncTimer = null, syncing = false, syncAgain = false;
+function scheduleSync(delay = 2000) {
+  if (!Sync.getCode()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(runSync, delay);
+}
+async function runSync() {
+  const code = Sync.getCode();
+  if (!code) { syncState.status = 'off'; return; }
+  if (syncing) { syncAgain = true; return; }
+  if (!navigator.onLine) { syncState.status = 'offline'; refreshSyncLine(); return; }
+  syncing = true; syncState.status = 'syncing'; refreshSyncLine();
+  try {
+    const merged = await Sync.run(P, code);
+    const before = JSON.stringify(P);
+    P = Sync.merge(P, merged); // keeps anything done while the sync was in flight
+    if (JSON.stringify(P) !== before) {
+      saveLocal();
+      if (!location.hash || location.hash === '#/' || location.hash.startsWith('#/sync')) render();
+    }
+    syncState.status = 'ok'; syncState.at = Date.now();
+  } catch (e) {
+    syncState.status = navigator.onLine ? 'error' : 'offline';
+  }
+  syncing = false;
+  refreshSyncLine();
+  if (syncAgain) { syncAgain = false; scheduleSync(500); }
+}
+function syncText() {
+  if (!Sync.getCode()) return null;
+  return { ok: 'Synced with your other devices ✓', syncing: 'Syncing…', offline: 'Will sync when you have internet', error: "Couldn't sync just now. It'll try again.", off: 'Sync is on' }[syncState.status];
+}
+function refreshSyncLine() {
+  document.querySelectorAll('[data-sync-line]').forEach((n) => { n.textContent = syncText() || ''; });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleSync(0); });
+window.addEventListener('online', () => scheduleSync(0));
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { /* optional */ }
 
 // Review cards, built from every recall step.
@@ -77,7 +118,7 @@ for (const st of STAGES) for (const lesson of st.lessons || []) {
 }
 const dueCards = () => SRS.dueIds(P.cards, SRS.today()).filter((id) => CARDS[id]);
 function gradeCard(id, knewIt) {
-  P.cards[id] = SRS.grade(P.cards[id], knewIt, SRS.today());
+  P.cards[id] = { ...SRS.grade(P.cards[id], knewIt, SRS.today()), t: Date.now() };
   save();
 }
 
@@ -299,7 +340,10 @@ function viewHome() {
       : el('div', { class: 'muted small' }, 'No reviews due. ✓'),
     next
       ? el('a', { class: `btn ${due > 0 ? 'ghost' : 'primary'} wide`, href: `#/lesson/${next.id}` }, `Next lesson: ${next.title}`)
-      : el('p', {}, 'Stage 1 done. Your laptop project is in the last lesson.'));
+      : el('p', {}, 'Stage 1 done. Your laptop project is in the last lesson.'),
+    Sync.getCode()
+      ? el('p', { class: 'muted small sync-line' }, el('a', { href: '#/sync', 'data-sync-line': '' }, syncText()))
+      : el('p', { class: 'small sync-line' }, el('a', { href: '#/sync' }, 'Using a phone and a laptop? Keep them in step')));
 
   const lessons = el('section', { class: 'card' },
     el('h2', {}, `Stage 1 · ${s1.title}`),
@@ -367,8 +411,7 @@ function viewLesson(id) {
   const total = lesson.steps.length;
 
   if (i >= total) {
-    P.lessons[id] = { done: true, date: SRS.today() };
-    save();
+    if (!P.lessons[id]) { P.lessons[id] = { done: true, date: SRS.today(), t: Date.now() }; save(); }
     const nextLesson = LESSONS[LESSONS.indexOf(lesson) + 1];
     main().replaceChildren(
       el('section', { class: 'card' },
@@ -489,7 +532,7 @@ function viewRole(id) {
       el('p', { class: 'muted small' }, `Imagine doing ${role.title.toLowerCase()} work most days. Go with your gut.`),
       el('div', { class: 'choices' }, [5, 4, 3, 2, 1].map((n) => el('button', {
         class: `choice${prev === n ? ' right' : ''}`, type: 'button',
-        onclick: () => { P.roles[id] = { rating: n, date: SRS.today() }; save(); roleState = null; location.hash = '#/'; toast('Saved'); },
+        onclick: () => { P.roles[id] = { rating: n, date: SRS.today(), t: Date.now() }; save(); roleState = null; location.hash = '#/'; toast('Saved'); },
       }, RATING_LABELS[n]))),
     ];
     next.remove();
@@ -529,6 +572,69 @@ function viewBackup() {
       } }, 'Restore')));
 }
 
+// ---------------------------------------------------------------- sync
+function viewSync() {
+  const code = Sync.getCode();
+  const crumb = el('p', { class: 'crumb' }, el('a', { href: '#/' }, '‹ Home'));
+  if (code) {
+    main().replaceChildren(crumb,
+      el('section', { class: 'card' },
+        el('h1', {}, 'Sync is on'),
+        el('p', {}, 'Your progress stays the same on every device that uses this code.'),
+        el('div', { class: 'sync-code' }, Sync.pretty(code)),
+        el('button', { class: 'btn ghost wide', type: 'button', onclick: async () => {
+          try { await navigator.clipboard.writeText(Sync.pretty(code)); toast('Copied'); } catch (e) { toast('Write it down instead'); }
+        } }, 'Copy code'),
+        el('div', { class: 'label' }, 'On your other device'),
+        el('ol', { class: 'small' },
+          el('li', {}, 'Open the course and tap "Keep them in step" on the home screen.'),
+          el('li', {}, 'Type the code above into the box, then tap Join.')),
+        el('p', { class: 'muted small', 'data-sync-line': '' }, syncText()),
+        el('button', { class: 'btn primary wide', type: 'button', onclick: () => runSync() }, 'Sync now')),
+      el('p', { class: 'center small' }, el('a', { href: '#/sync', onclick: (e) => {
+        e.preventDefault();
+        if (!confirm('Stop syncing on this device? Your progress here stays.')) return;
+        Sync.setCode(null); syncState.status = 'off'; render();
+      } }, 'Stop syncing on this device')));
+    return;
+  }
+
+  const input = el('input', { class: 'code-field', type: 'text', placeholder: 'XXXX-XXXX-XXXX-XXXX', autocapitalize: 'characters', autocorrect: 'off', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Sync code' });
+  const joinBtn = el('button', { class: 'btn ghost wide', type: 'button' }, 'Join');
+  joinBtn.onclick = async () => {
+    const c = Sync.cleanCode(input.value);
+    if (!c) { toast('That code should be 16 letters and numbers'); return; }
+    if (!navigator.onLine) { toast('Joining needs internet, just this once'); return; }
+    joinBtn.disabled = true; joinBtn.textContent = 'Checking…';
+    try {
+      const remote = await Sync.request(c, 'GET');
+      if (!remote) { toast('No progress found for that code. Check it matches your other device.'); return; }
+      Sync.setCode(c);
+      await runSync();
+      toast('Joined. Your devices are in step.');
+      render();
+    } catch (e) {
+      toast("Couldn't reach sync. Try again in a minute.");
+    } finally {
+      joinBtn.disabled = false; joinBtn.textContent = 'Join';
+    }
+  };
+  main().replaceChildren(crumb,
+    el('section', { class: 'card' },
+      el('h1', {}, 'Phone and laptop in step'),
+      el('p', {}, 'Turn this on and your lessons, reviews and tryouts stay the same on every device. Each one still works offline, and catches up when it has internet.'),
+      el('div', { class: 'label' }, 'First device'),
+      el('button', { class: 'btn primary wide', type: 'button', onclick: async () => {
+        if (!navigator.onLine) { toast('Starting sync needs internet, just this once'); return; }
+        Sync.setCode(Sync.newCode());
+        await runSync();
+        render();
+      } }, 'Start sync on this device'),
+      el('div', { class: 'label' }, 'Already started on another device?'),
+      el('p', { class: 'small muted' }, 'Type the code it shows. Your progress on both is combined, nothing is lost.'),
+      input, joinBtn));
+}
+
 function viewMissing() {
   main().replaceChildren(el('section', { class: 'card' }, el('p', {}, "That page doesn't exist."), el('a', { class: 'btn primary wide', href: '#/' }, 'Home')));
 }
@@ -544,6 +650,7 @@ function render() {
   else if (view === 'review') viewReview();
   else if (view === 'role') viewRole(id);
   else if (view === 'backup') viewBackup();
+  else if (view === 'sync') viewSync();
   else viewMissing();
 }
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
@@ -573,4 +680,5 @@ if ('serviceWorker' in navigator) {
 }
 
 render();
+scheduleSync(0);
 Py.start(); // warm Python up in the background so the first Run is quick

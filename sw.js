@@ -1,7 +1,7 @@
 'use strict';
 // Saves every file on the phone so the course works with no internet.
 // Bump VERSION whenever any file changes, or phones keep the old copy.
-const VERSION = 'ec-77b1e2c8f3';
+const VERSION = 'ec-500f162886';
 const FILES = [
   './',
   'index.html',
@@ -9,6 +9,7 @@ const FILES = [
   'app.js',
   'content.js',
   'srs.js',
+  'sync.js',
   'py-worker.js',
   'manifest.webmanifest',
   'icon-180.png',
@@ -34,6 +35,7 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  if (new URL(e.request.url).origin !== self.location.origin) return; // sync goes straight to the network
   e.respondWith(
     caches.open(VERSION)
       .then((c) => c.match(e.request, { ignoreSearch: true }))

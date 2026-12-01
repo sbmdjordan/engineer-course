@@ -49,6 +49,23 @@ for (const r of ROLES) {
   r.learn.forEach((n) => assert(stageIds.includes(n)));
   r.steps.forEach((s, i) => assert(s.q && s.answer >= 0 && s.answer < s.options.length, `role ${r.id} step ${i}`));
 }
+// ---- sync merge: newest change per item wins, nothing from either side is lost
+const Sync = require('../sync.js');
+const phone = { lessons: { a: { done: true, t: 5 } }, cards: { x: { box: 2, due: '2026-12-05', t: 10 }, y: { box: 0, due: '2026-12-02', t: 3 } }, roles: { gtm: { rating: 5, t: 7 } } };
+const laptop = { lessons: { b: { done: true, t: 6 } }, cards: { x: { box: 0, due: '2026-12-02', t: 20 }, z: { box: 1, due: '2026-12-03', t: 4 } }, roles: { gtm: { rating: 3, t: 2 } } };
+const m1 = Sync.merge(phone, laptop), m2 = Sync.merge(laptop, phone);
+assert.deepStrictEqual(m1, m2, 'merge gives the same answer whichever device goes first');
+assert.deepStrictEqual(Object.keys(m1.lessons).sort(), ['a', 'b'], 'lessons from both devices kept');
+assert.strictEqual(m1.cards.x.t, 20, 'newer card answer wins');
+assert(m1.cards.y && m1.cards.z, 'cards only on one side are kept');
+assert.strictEqual(m1.roles.gtm.rating, 5, 'newer tryout rating wins');
+assert.deepStrictEqual(Sync.merge(phone, null), Sync.merge(phone, { lessons: {}, cards: {}, roles: {} }), 'empty remote is safe');
+assert.strictEqual(Sync.merge({ lessons: { a: { done: true } }, cards: {}, roles: {} }, { lessons: { a: { done: true, t: 1 } }, cards: {}, roles: {} }).lessons.a.t, 1, 'old records without t lose to timed ones');
+assert.strictEqual(Sync.cleanCode('abcd-efgh-jkmn-pq rs'), 'ABCDEFGHJKMNPQRS', 'code typed loosely is accepted');
+assert.strictEqual(Sync.cleanCode('oooo-iiii-llll-0000'), '0000111111110000', 'O, I, L read as 0 and 1');
+assert.strictEqual(Sync.cleanCode('too-short'), null, 'short code refused');
+assert.strictEqual(Sync.cleanCode('UUUU-UUUU-UUUU-UUUU'), null, 'U is not in the alphabet');
+
 // ---- offline copy will update on phones
 require('child_process').execFileSync(process.execPath, [path.join(__dirname, '..', 'tools', 'version.js'), '--check'], { stdio: 'inherit' });
 

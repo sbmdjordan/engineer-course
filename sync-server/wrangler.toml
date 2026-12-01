@@ -1,0 +1,15 @@
+name = "engineer-course-sync"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[observability]
+enabled = true
+
+[[kv_namespaces]]
+binding = "SYNC"
+id = "232523254ae44cf2bb22c016b34d9e46"
+
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 60, period = 60 }

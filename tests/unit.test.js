@@ -66,7 +66,17 @@ assert.strictEqual(Sync.cleanCode('oooo-iiii-llll-0000'), '0000111111110000', 'O
 assert.strictEqual(Sync.cleanCode('too-short'), null, 'short code refused');
 assert.strictEqual(Sync.cleanCode('UUUU-UUUU-UUUU-UUUU'), null, 'U is not in the alphabet');
 
+// ---- the server merges exactly like the app (checked async, at the end)
+const serverCheck = import('../sync-server/worker.mjs').then((server) => {
+  for (const [x, y] of [[phone, laptop], [laptop, phone], [phone, null], [null, laptop]]) {
+    assert.deepStrictEqual(server.merge(x, y), Sync.merge(x, y), 'server and app merge the same way');
+  }
+  assert(server.isProgress(phone) && !server.isProgress({ x: 1 }) && !server.isProgress([]), 'server shape check');
+});
+
 // ---- offline copy will update on phones
 require('child_process').execFileSync(process.execPath, [path.join(__dirname, '..', 'tools', 'version.js'), '--check'], { stdio: 'inherit' });
 
-console.log(`unit tests passed: spaced repetition + ${ids.size} lessons + ${ROLES.length} job tryouts`);
+serverCheck.then(() => {
+  console.log(`unit tests passed: spaced repetition + sync merge (app and server) + ${ids.size} lessons + ${ROLES.length} job tryouts`);
+}).catch((e) => { console.error(e); process.exit(1); });

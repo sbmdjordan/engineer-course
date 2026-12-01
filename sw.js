@@ -1,7 +1,7 @@
 'use strict';
 // Saves every file on the phone so the course works with no internet.
 // Bump VERSION whenever any file changes, or phones keep the old copy.
-const VERSION = 'ec-500f162886';
+const VERSION = 'ec-0553f1e99d';
 const FILES = [
   './',
   'index.html',
@@ -15,6 +15,9 @@ const FILES = [
   'icon-180.png',
   'icon-192.png',
   'icon-512.png',
+  'fonts/Baloo_2-800.ttf',
+  'fonts/Quicksand-500.ttf',
+  'fonts/Quicksand-700.ttf',
   'pyodide/pyodide.js',
   'pyodide/pyodide.asm.js',
   'pyodide/pyodide.asm.wasm',

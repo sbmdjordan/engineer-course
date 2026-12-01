@@ -53,12 +53,9 @@ const Sync = (() => {
     } finally { clearTimeout(timer); }
   }
 
-  // Pull, merge, push. Returns the merged progress.
+  // Send this device's progress; the server combines it with what it holds and returns the result.
   async function run(local, code) {
-    const remote = await request(code, 'GET');
-    const merged = remote ? merge(local, remote) : local;
-    if (JSON.stringify(merged) !== JSON.stringify(remote)) await request(code, 'PUT', merged);
-    return merged;
+    return request(code, 'PUT', local);
   }
 
   return { URL_BASE, merge, newCode, cleanCode, pretty, getCode, setCode, run, request };

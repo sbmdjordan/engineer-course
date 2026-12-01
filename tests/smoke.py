@@ -116,6 +116,27 @@ def main():
         ok(True, "saved for offline")
         ok("null" not in page.locator("main").inner_text(), "no stray 'null' text on home")
         page.screenshot(path=os.path.join(SHOTS, "home.png"), full_page=True)
+        page.evaluate("document.fonts.ready")
+        ok(page.evaluate("""document.fonts.check('800 20px "Baloo 2"') && document.fonts.check('500 16px "Quicksand"')
+                           && [...document.fonts].some(f => f.family.includes('Baloo') && f.status === 'loaded')"""),
+           "brand fonts load from the app's own files")
+
+        # Dark mode renders too (phones in night mode).
+        dark = browser.new_context(**p.devices["iPhone 13"], color_scheme="dark")
+        dp = dark.new_page()
+        dp.goto(url + "#/lesson/s1-03", wait_until="networkidle")
+        dp.evaluate("lessonState = {id: 's1-03', i: 9}; render()")
+        dp.wait_for_timeout(800)
+        dp.screenshot(path=os.path.join(SHOTS, "dark-exercise.png"))
+        # The symbol key bar must sit above the code, never on top of it.
+        gap = dp.evaluate("""(() => { const b = document.querySelector('.keybar').getBoundingClientRect();
+                                      const t = document.querySelector('.code-input').getBoundingClientRect();
+                                      return t.top - b.bottom; })()""")
+        ok(abs(gap) < 2, f"key bar sits directly above the code (gap {gap:.1f}px)")
+        dp.evaluate("location.hash = '#/'")
+        dp.wait_for_timeout(800)
+        dp.screenshot(path=os.path.join(SHOTS, "dark-home.png"))
+        dark.close()
 
         # Every exercise: the answer passes, the starting code does not (the check can fail).
         results = page.evaluate("""async () => {

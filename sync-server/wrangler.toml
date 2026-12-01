@@ -1,13 +1,17 @@
 name = "engineer-course-sync"
-main = "worker.js"
+main = "worker.mjs"
 compatibility_date = "2026-11-01"
 
 [observability]
 enabled = true
 
-[[kv_namespaces]]
-binding = "SYNC"
-id = "232523254ae44cf2bb22c016b34d9e46"
+[[durable_objects.bindings]]
+name = "PROGRESS"
+class_name = "Progress"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Progress"]
 
 [[ratelimits]]
 name = "LIMITER"

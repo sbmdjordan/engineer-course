@@ -1,0 +1,179 @@
+"""End-to-end check in a phone-sized browser.
+
+Local:    python tests/smoke.py
+Deployed: python tests/smoke.py https://sbmdjordan.github.io/engineer-course/
+
+Checks: saves for offline, Python runs, every exercise's answer passes and its
+starting code fails, endless loops get stopped, a lesson / review / job tryout
+can be completed, restore refuses junk, and it all still works with internet off.
+"""
+import functools
+import http.server
+import os
+import sys
+import threading
+
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SHOTS = os.path.join(ROOT, "tests", "shots")
+
+
+def serve():
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=ROOT)
+    handler.log_message = lambda *a, **k: None
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{srv.server_address[1]}/"
+
+
+def main():
+    url = sys.argv[1] if len(sys.argv) > 1 else serve()
+    os.makedirs(SHOTS, exist_ok=True)
+    fails = []
+
+    def ok(cond, label):
+        print(("PASS " if cond else "FAIL ") + label)
+        if not cond:
+            fails.append(label)
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        ctx = browser.new_context(**p.devices["iPhone 13"])
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(url)
+        expect(page.locator("#offline")).to_have_text("Works offline ✓", timeout=60000)
+        ok(True, "saved for offline")
+        ok("null" not in page.locator("main").inner_text(), "no stray 'null' text on home")
+        page.screenshot(path=os.path.join(SHOTS, "home.png"), full_page=True)
+
+        # Every exercise: the answer passes, the starting code does not (the check can fail).
+        results = page.evaluate("""async () => {
+            const out = [];
+            for (const l of LESSONS) for (const [i, s] of l.steps.entries()) {
+                if (s.t !== 'code') continue;
+                const good = await Py.run(s.solution, s.check, 15000);
+                const bad = await Py.run(s.starter, s.check, 15000);
+                out.push({where: `${l.id} step ${i}`, good: !!good.pass, goodErr: good.error || good.failMsg || null, badFails: !bad.pass});
+            }
+            return out;
+        }""")
+        for r in results:
+            ok(r["good"], f"{r['where']} answer passes" + (f" ({r['goodErr']})" if not r["good"] else ""))
+            ok(r["badFails"], f"{r['where']} starting code is refused")
+
+        # Every runnable example in the lessons runs (errors allowed only where the lesson shows one on purpose).
+        examples = page.evaluate("""async () => {
+            const out = [];
+            for (const l of LESSONS) for (const [i, s] of l.steps.entries()) {
+                if (s.t !== 'learn' || !s.code) continue;
+                const r = await Py.run(s.code, null, 15000);
+                out.push({where: `${l.id} step ${i}`, error: r.error ? r.error.split('\\n').filter(Boolean).pop() : null});
+            }
+            return out;
+        }""")
+        intended = {"s1-01 step 1", "s1-11 step 0"}
+        for r in examples:
+            if r["where"] in intended:
+                ok(r["error"] is not None, f"{r['where']} shows its error on purpose")
+            else:
+                ok(r["error"] is None, f"{r['where']} example runs" + (f" ({r['error']})" if r["error"] else ""))
+
+        # An endless loop is stopped, and Python still works afterwards.
+        t = page.evaluate("Py.run('while True:\\n    pass', null, 3000)")
+        ok(t.get("timeout") is True, "endless loop stopped")
+        after = page.evaluate("Py.run('print(1+1)', null, 20000)")
+        ok(after.get("out", "").strip() == "2", "Python works again after a stop")
+
+        # Curly quotes typed on a phone still run.
+        cq = page.evaluate("Py.run('print(“hi”)', null, 10000)")
+        ok(cq.get("out", "").strip() == "hi", "curly phone quotes fixed")
+
+        # Lesson 1 through the screens.
+        page.goto(url + "#/lesson/s1-01")
+        for _ in range(2):
+            page.get_by_role("button", name="Continue").click()
+        page.get_by_role("button", name="2 + 2").click()
+        page.get_by_role("button", name="Continue").click()
+        for _ in range(2):
+            page.get_by_role("button", name="Show answer").click()
+            page.get_by_role("button", name="Knew it").click()
+            page.get_by_role("button", name="Continue").click()
+        page.locator("textarea.code-input").fill('print("Hello, Busan")')
+        page.screenshot(path=os.path.join(SHOTS, "exercise.png"), full_page=True)
+        page.get_by_role("button", name="Run").click()
+        expect(page.locator(".ok")).to_have_text("✓ Correct", timeout=20000)
+        page.get_by_role("button", name="Finish").click()
+        expect(page.get_by_role("heading", name="✓ Lesson done")).to_be_visible()
+        prog = page.evaluate("JSON.parse(localStorage.getItem('ec_progress_v1'))")
+        ok(prog["lessons"].get("s1-01", {}).get("done") is True, "lesson saved as done")
+        ok(len(prog["cards"]) == 2, "lesson questions added to reviews")
+
+        # A wrong answer shows the plain-English check message.
+        page.goto(url + "#/lesson/s1-03")
+        page.evaluate("lessonState = {id: 's1-03', i: 9}; render()")
+        page.locator("textarea.code-input").fill('price = 80\nnights = 4\nprint("Total: 320")')
+        page.get_by_role("button", name="Run").click()
+        expect(page.locator(".warn")).to_contain_text("price * nights", timeout=20000)
+        ok(True, "wrong answer gets a plain message")
+        page.locator("textarea.code-input").fill('price = 80\nprint(nihgts)')
+        page.get_by_role("button", name="Run").click()
+        expect(page.locator(".err")).to_contain_text("NameError on line 2", timeout=20000)
+        ok(True, "errors show type, line and plain hint")
+        page.screenshot(path=os.path.join(SHOTS, "error.png"), full_page=True)
+
+        # Review: make both cards due today and answer them.
+        page.evaluate("""() => { const p = JSON.parse(localStorage.getItem('ec_progress_v1'));
+            for (const k in p.cards) p.cards[k].due = '2000-01-01';
+            localStorage.setItem('ec_progress_v1', JSON.stringify(p)); }""")
+        page.goto(url + "#/")
+        page.reload()
+        page.get_by_role("link", name="Review · 2 due").click()
+        page.get_by_role("button", name="Show answer").click()
+        page.get_by_role("button", name="Didn't know").click()
+        page.get_by_role("button", name="Show answer").click()
+        page.get_by_role("button", name="Knew it").click()
+        page.get_by_role("button", name="Show answer").click()  # missed card comes back once
+        page.get_by_role("button", name="Knew it").click()
+        expect(page.get_by_text("Done. You knew 1.")).to_be_visible()
+        ok(True, "review session completes, missed card repeats")
+
+        # Job tryouts: rate three, see a leaning.
+        for rid, rating in (("gtm", "Energised me"), ("growth", "Neutral"), ("fullstack", "Drained me")):
+            page.goto(url + f"#/role/{rid}")
+            page.get_by_role("button", name="Try the work").click()
+            while page.get_by_role("button", name="Continue").count():
+                page.locator(".choice").first.click()
+                page.get_by_role("button", name="Continue").click()
+            ok("null" not in page.locator("main").inner_text(), f"no stray 'null' text on {rid} rating screen")
+            page.get_by_role("button", name=rating).click()
+        expect(page.get_by_text("Leaning towards:")).to_be_visible()
+        ok("GTM Engineer" in page.locator(".leaning").inner_text(), "leaning shows top-rated job")
+        page.screenshot(path=os.path.join(SHOTS, "home-after.png"), full_page=True)
+
+        # Restore refuses junk and keeps progress.
+        page.goto(url + "#/backup")
+        page.get_by_placeholder("Paste a copied backup here").fill('{"nope": 1}')
+        page.get_by_role("button", name="Restore").click()
+        expect(page.get_by_text("doesn't look like a backup")).to_be_visible()
+        prog = page.evaluate("JSON.parse(localStorage.getItem('ec_progress_v1'))")
+        ok(prog["lessons"].get("s1-01") is not None, "junk restore refused, progress kept")
+
+        # Internet off: the app and Python still work.
+        ctx.set_offline(True)
+        page.goto(url + "#/lesson/s1-02")
+        page.reload()
+        off = page.evaluate("Py.run('print(6*7)', null, 30000)")
+        ok(off.get("out", "").strip() == "42", "works with internet off")
+
+        ok(not errors, "no page errors" + (f": {errors}" if errors else ""))
+        browser.close()
+
+    print(f"\n{'ALL PASSED' if not fails else str(len(fails)) + ' FAILED'}")
+    sys.exit(1 if fails else 0)
+
+
+if __name__ == "__main__":
+    main()

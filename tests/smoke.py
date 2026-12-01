@@ -274,6 +274,8 @@ def main():
         page.goto(url + "#/lesson/s1-13")
         page.evaluate("lessonState = {id: 's1-13', i: 4}; render()")
         ok(page.locator(".laptop").count() == 1, "laptop project shows the laptop banner")
+        proj = page.locator(".project").inner_text().lower()  # the label is shown in capitals
+        ok("built for gtm engineer" in proj and "ready to buy" in proj, "laptop project is the version for the leading job")
         page.screenshot(path=os.path.join(SHOTS, "laptop.png"), full_page=True)
 
         sync_test(browser, p, url, ok)

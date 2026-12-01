@@ -12,6 +12,7 @@ const STAGES = [
     id: 1,
     title: 'Coding basics',
     blurb: 'Read, write and fix simple Python. Python is the language most automation and AI work is written in.',
+    project: 'Build a tool that pulls real company data (from a website or an API), scores each company, and saves a report to a file.',
     lessons: [
       // ---------------------------------------------------------------- 1
       {
@@ -236,7 +237,7 @@ const STAGES = [
             hint: 'for c in companies: then s = score(c), then if s >= 70: print(f"{c[\'name\']}: {s}")',
             solution: `def score(company):\n    points = 0\n    if company["employees"] >= 10 and company["employees"] <= 200:\n        points = points + 50\n    if company["hiring"]:\n        points = points + 30\n    if company["country"] == "UK":\n        points = points + 20\n    return points\n\ncompanies = [\n    {"name": "Northwind", "employees": 45, "hiring": True, "country": "UK"},\n    {"name": "Kumo", "employees": 900, "hiring": True, "country": "Japan"},\n    {"name": "Brightside", "employees": 12, "hiring": False, "country": "UK"},\n    {"name": "Lago", "employees": 150, "hiring": True, "country": "Italy"},\n    {"name": "Tiny Co", "employees": 3, "hiring": False, "country": "UK"},\n]\n\nfor c in companies:\n    s = score(c)\n    if s >= 70:\n        print(f"{c['name']}: {s}")` },
           { t: 'recall', q: 'What are the three parts of a research tool?', a: 'Get the data. Score or filter each row. Report the results.' },
-          { t: 'learn', laptop: true, text: "**Your laptop project for this stage**\n\nWith Claude Code, build a tool that pulls real company data (from a website or an API), scores each company, and saves a report to a file.\n\nThe rule: you must be able to explain every line. Anything you can't, ask Claude to explain until you can. That's what an interviewer will ask you to do.\n\n**Make it count as evidence**\n- Use real data from the kind of company you want to work for.\n- Put it on GitHub.\n- Write five lines: the problem, what you built, what it found, what you'd do next, what you learned.\n\nThat write-up is what you send with applications." },
+          { t: 'learn', laptop: true, stageProject: 1, text: "The rule: you must be able to explain every line. Anything you can't, ask Claude to explain until you can. That's what an interviewer will ask you to do.\n\n**Make it count as evidence**\n- Use real data from the kind of company you want to work for.\n- Put it on GitHub.\n- Write five lines: the problem, what you built, what it found, what you'd do next, what you learned.\n\nThat write-up is what you send with applications." },
         ],
       },
     ],
@@ -264,9 +265,12 @@ const STAGES = [
 ];
 
 // Job tryouts. learn = the order of stages 2-5 that matters most for this job.
+// projects = each stage's laptop project, done the way this job would do it (shown to the learner once this job leads).
+// Every one uses only what that stage taught, uses real data, and produces something an employer in this job would recognise.
 const ROLES = [
   {
     id: 'gtm', title: 'GTM Engineer',
+    projects: { 1: "Pull 50 real software companies from a public list. Score each on signs they're ready to buy, like hiring for sales or marketing, or recent funding. Save the top 10 with the reason each scored high." },
     what: 'Builds the systems that find, reach and win customers for a company. GTM means "go to market": getting a product to the people who buy it.',
     day: ['Build automations that find companies likely to buy, and research them.', 'Set up outreach that sends the right message to the right person.', 'Connect the tools: the customer database, email tools, data tools.', 'Check with the sales team what is working and fix what isn\'t.'],
     drains: 'You sit close to sales targets. When sales are down, the pressure lands on you too.',
@@ -281,6 +285,7 @@ const ROLES = [
   },
   {
     id: 'automation', title: 'AI Automation Engineer',
+    projects: { 1: 'Take 30 real emails or documents from your own work (remove names first). Pull out the same few details from each into one spreadsheet, and flag any that look wrong or are missing something.' },
     what: 'Builds systems, often using AI, that do a business\'s repetitive work automatically.',
     day: ['Sit with a team and find the work they repeat every week.', 'Build a flow: information comes in, AI reads or writes something, the result lands where it\'s needed.', 'Add checks that catch the AI\'s mistakes.', 'Fix things when another tool changes and breaks your flow.'],
     drains: 'A lot of fixing. Tools change, data arrives messy, and things break that you didn\'t touch.',
@@ -295,6 +300,7 @@ const ROLES = [
   },
   {
     id: 'growth', title: 'Growth Engineer',
+    projects: { 1: "Collect the pricing pages of 30 real software companies in one market. Record each one's free trial, cheapest plan and price. Report the patterns and where one company stands out." },
     what: 'Builds and tests changes to a product to get more people signing up, paying and staying.',
     day: ['Look at the numbers to find where people give up.', 'Build small changes: a sign-up step, an email, a pricing page.', 'Run tests: half of users see the change, half don\'t, then compare.', 'Drop what doesn\'t work, keep what does.'],
     drains: 'Most tests don\'t win. You need to be comfortable being wrong often.',
@@ -308,6 +314,7 @@ const ROLES = [
   },
   {
     id: 'aiproduct', title: 'AI Product Engineer',
+    projects: { 1: 'Collect 100 real reviews of one app. Sort them by what people complain about or ask for. Report the top 3 things users want, with a real quote for each.' },
     what: 'Builds features inside a software product that use AI, and makes them good enough that people rely on them.',
     day: ['Read user feedback and watch how people use the app.', 'Build an AI feature into the app, from the screen to the stored data.', 'Test the AI on lots of real examples to see how often it\'s right.', 'Keep cost and speed under control.'],
     drains: 'Hard to know when it\'s finished. The AI is right most of the time, and the last few problems take the longest.',
@@ -322,6 +329,7 @@ const ROLES = [
   },
   {
     id: 'product', title: 'Product Engineer',
+    projects: { 1: "Collect 100 real reviews of one app. Find where users get stuck or give up. Report the 3 biggest problems and what you'd change first." },
     what: 'Builds and improves a software product end to end, from the screen to the data behind it, and helps decide what to build.',
     day: ['Read feedback and watch how people use the app.', 'Build a feature end to end: screen, logic, stored data.', 'Ship small changes often and check they helped.', 'Agree with designers and the team what comes next.'],
     drains: 'Plenty of coordinating with others. And you look after code long after the fun part.',
@@ -336,6 +344,7 @@ const ROLES = [
   },
   {
     id: 'internal', title: 'Internal Tools Engineer',
+    projects: { 1: 'Take two exports from a tool a team you know uses (remove names first). Combine them into one report that answers a question the team asks every week.' },
     what: 'Builds the apps a company\'s own staff use: dashboards, admin screens, tools that save them time.',
     day: ['Sit with a team and see where they lose time.', 'Build a screen or tool that pulls their information into one place.', 'Set who can see and change what.', 'Keep the tools working as the company changes.'],
     drains: 'Your users are colleagues, so feedback is fast, but the work is less visible outside the company.',
@@ -349,6 +358,7 @@ const ROLES = [
   },
   {
     id: 'solutions', title: 'AI Solutions Engineer',
+    projects: { 1: "Take a real company's public help pages. List the 20 questions their customers ask most, and score which ones a computer could answer on its own." },
     what: 'Works directly with a company\'s clients to build AI solutions for their particular problems. Also called Forward Deployed Engineer.',
     day: ['Calls with clients to understand their problem.', 'Build a working demo fast, often with their real data.', 'Turn the demo into something they use every day.', 'Tell your own product team what clients keep asking for.'],
     drains: 'Lots of calls, often at awkward hours across time zones. Every client is different, so you go less deep.',
@@ -363,6 +373,7 @@ const ROLES = [
   },
   {
     id: 'fullstack', title: 'Full-stack Engineer',
+    projects: { 1: 'Pull data from a free public API, like exchange rates. Save it to a file each time it runs, and report what changed since the last run.' },
     what: 'Builds whole applications: the screens people see and the systems behind them. Usually works from a plan someone else made.',
     day: ['Pick up a task from the team\'s list.', 'Build it: screen, logic, stored data.', 'Write tests and have a teammate check your code.', 'Fix bugs others report.'],
     drains: 'Less say in what gets built and why. More time on code quality for its own sake.',
@@ -376,6 +387,7 @@ const ROLES = [
   },
   {
     id: 'founder', title: 'Technical Founder',
+    projects: { 1: "Find 50 real people describing one problem online. Score how badly each has it. Report the 10 you'd talk to first, and why." },
     what: 'Starts a software business: finds a problem, builds the product and gets customers to pay.',
     day: ['Talk to possible customers.', 'Build the product, often alone.', 'Sell it, market it, answer support.', 'Decide everything, including what not to do.'],
     drains: 'No salary until it works, and most don\'t. You do every job, including the ones you dislike.',

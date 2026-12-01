@@ -409,6 +409,24 @@ function leaningFrom(rated) {
   return { top: fresh ? picked : null, tied };
 }
 
+function currentLeaning() {
+  return leaningFrom(ROLES.filter((r) => P.roles[r.id]).sort((a, b) => P.roles[b.id].rating - P.roles[a.id].rating));
+}
+
+// A stage's laptop project, done the way the leading job would do it.
+function projectFor(stageId) {
+  const stage = STAGES.find((s) => s.id === stageId);
+  const { top, tied } = currentLeaning();
+  const own = top && top.projects && top.projects[stageId];
+  return el('div', { class: 'project' },
+    el('div', { class: 'label' }, own ? `Your project · built for ${top.title}` : 'Your project'),
+    el('p', { class: 'project-text' }, own || stage.project),
+    own ? el('p', { class: 'small muted' }, 'Matched to the job leading your tryouts. Change your pick on the home screen and this changes too.')
+      : el('p', { class: 'small muted' }, tied.length > 1
+        ? 'Pick between your tied jobs on the home screen and this changes to match the winner.'
+        : 'Do at least 3 job tryouts and this changes to match the job you lean towards.'));
+}
+
 // Knockout between tied jobs: the winner of each pair meets the next one.
 let pickState = null;
 function viewPick() {
@@ -490,6 +508,7 @@ function viewLesson(id) {
   if (step.t === 'learn') {
     body = [
       step.laptop ? el('div', { class: 'laptop' }, '💻 On your laptop', el('span', {}, 'Do this with Claude Code, not on your phone.')) : null,
+      step.stageProject ? projectFor(step.stageProject) : null,
       prose(step.text), step.code ? codeRunner(step.code) : null];
     enable();
   } else if (step.t === 'mcq') {

@@ -48,6 +48,14 @@ for (const r of ROLES) {
   assert.deepStrictEqual([...r.learn].sort(), [2, 3, 4, 5], `role ${r.id} learn must list stages 2-5 once each`);
   r.learn.forEach((n) => assert(stageIds.includes(n)));
   r.steps.forEach((s, i) => assert(s.q && s.answer >= 0 && s.answer < s.options.length, `role ${r.id} step ${i}`));
+  // Every built stage needs this job's own version of its laptop project.
+  for (const st of STAGES.filter((x) => !x.locked)) {
+    assert(r.projects && typeof r.projects[st.id] === 'string' && r.projects[st.id].length > 40, `role ${r.id} needs a laptop project for stage ${st.id}`);
+  }
+}
+for (const st of STAGES.filter((x) => !x.locked)) {
+  assert(st.project, `stage ${st.id} needs a default laptop project`);
+  assert(st.lessons.some((l) => l.steps.some((s) => s.stageProject === st.id)), `stage ${st.id} must show its laptop project somewhere`);
 }
 // ---- sync merge: newest change per item wins, nothing from either side is lost
 const Sync = require('../sync.js');

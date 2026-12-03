@@ -10,16 +10,16 @@ An offline phone app that teaches building software from zero, with **job tryout
 ## Decisions (and why)
 - **Stage 1 is Python only.** The other AI's roadmap put JavaScript, TypeScript and Python in Stage 1. Teaching two languages at once confuses a beginner, and Python is what automation and AI work uses. JavaScript arrives in Stage 2 (apps), where it's needed.
 - **Lessons work on phone or laptop, both offline** (laptop: open the link once in Chrome/Edge, optionally Install from the address bar). Progress is saved per device and kept in step by sync (see Current status); the backup screen is the fallback. **Only steps marked `laptop: true` need the laptop** (they show a "💻 On your laptop" banner).
-- **Lessons on either device, projects on the laptop.** Each stage ends with a laptop project built with Claude Code, put on GitHub with a five-line write-up. **Those projects are the evidence for job applications. The lessons are not.** Told to Jordan 2026-12-01.
+- **Lessons on either device, projects on the laptop.** Each stage ends with a laptop project built with Claude Code, put on GitHub with a five-line write-up. The projects are what show the skill; the lessons are practice.
 - **No accounts.** Progress lives in each device's browser storage. The only server is the tiny sync store, keyed by a sync code. The app works fully without it.
 - **Course length (estimate):** Stage 1 about 3 weeks at 20 minutes a day. All five stages with projects about 6 months at an hour a day.
 - **This repo is public** (free Pages needs it). Keep career context, pay targets and personal reasoning out of this file; that lives in Claude's private memory (`engineer-course.md`).
 - **Laptop projects match the leading job (2026-12-01, his question "how do I make the project match the job?").** Each stage has a default `project`; each job in `ROLES` has `projects: {stageId: text}` (its own version, real data, only what that stage taught). The laptop step marked `stageProject: N` shows the leading job's version automatically, or the default with a nudge to do the tryouts or break the tie. **Unit tests fail if a built stage lacks a version for any job** — so building Stage 2 means writing nine project versions too.
-- **No marketing-skills track (2026-12-01, his call "no, drop them").** Offered a track for the skills his job adverts ask for (Google and LinkedIn ads, HubSpot, landing pages); declined. The course stays on building skills. Don't re-offer.
+- **No marketing-skills track (2026-12-01).** The course stays on building skills. Don't re-offer one.
 - Teaching method he asked for: active recall, doing over theory, spaced repetition. Short, plain, no jargon unless it's defined on the spot.
 
-## Look (Jordan, 2026-12-01: "use the MSU style... no need to reference MSU")
-His brand's look without the name or logo: cream pages, white cards with hairline borders, 16px corners, pill buttons in deep green, a navy header and a navy "Today" block, mint as a small accent only, Baloo 2 for headings and Quicksand for text. Fonts are self-hosted in `fonts/` (offline). Dark mode flips to navy pages. Source of the palette: `Personal/the-marketing-startup/brand/design-system-reference.html`. **Never put mint or deep green as body text on cream; never add the MSU name or logo.**
+## Look
+Cream pages, white cards with hairline borders, 16px corners, pill buttons in deep green, a navy header and a navy "Today" block, mint as a small accent only, Baloo 2 for headings and Quicksand for text. Fonts are self-hosted in `fonts/` (offline). Dark mode flips to navy pages. Where the palette comes from is in Claude's private memory (`engineer-course.md`). **Never put mint or deep green as body text on cream; no brand name or logo.**
 
 ## How it works
 - Plain static files, no build step: `index.html`, `style.css`, `app.js` (all screens), `content.js` (all lessons and tryouts; format at its top), `srs.js` (review scheduling), `py-worker.js` (runs Python), `sw.js` (offline copy).
@@ -39,7 +39,7 @@ His brand's look without the name or logo: cream pages, white cards with hairlin
 ## Adding a stage
 1. Add lessons to that stage in `content.js` (remove `locked: true`, add `lessons: [...]`). Same step types. JavaScript lessons need a JS runner (run in a worker the same way); none exists yet.
 2. Keep each lesson to one idea, one or two exercises, two or three recall cards, and an "In real work" line tied to his actual work (Claude Code, Clay, HubSpot, automations).
-3. End the stage with a laptop project framed as evidence (real data, GitHub, five-line write-up): a default `project` on the stage, one version per job in `ROLES[].projects`, and a laptop step with `stageProject: <id>`.
+3. End the stage with a laptop project (real data, GitHub, five-line write-up): a default `project` on the stage, one version per job in `ROLES[].projects`, and a laptop step with `stageProject: <id>`.
 4. `node tools/version.js`, run both tests, push.
 
 ## Robustness checklist

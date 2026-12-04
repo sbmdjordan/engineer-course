@@ -106,21 +106,43 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('online', () => scheduleSync(0));
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { /* optional */ }
 
-// Review cards, built from every recall step.
+// Review cards. Every recall step and every exercise is one (keyed <lesson>:r<n> and <lesson>:c<n>).
+// A question answered wrong in a lesson becomes one too (<lesson>:m<n>), so mistakes come back.
 const CARDS = {};
 const LESSONS = [];
 for (const st of STAGES) for (const lesson of st.lessons || []) {
   LESSONS.push(lesson);
-  let n = 0;
+  const n = { recall: 0, code: 0, mcq: 0 };
+  const letter = { recall: 'r', code: 'c', mcq: 'm' };
   lesson.steps.forEach((step) => {
-    if (step.t === 'recall') { n += 1; step.cardId = `${lesson.id}:r${n}`; CARDS[step.cardId] = { ...step, lessonTitle: lesson.title }; }
+    if (!letter[step.t]) return;
+    n[step.t] += 1;
+    step.cardId = `${lesson.id}:${letter[step.t]}${n[step.t]}`;
+    CARDS[step.cardId] = { ...step, lessonTitle: lesson.title };
   });
 }
-const dueCards = () => SRS.dueIds(P.cards, SRS.today()).filter((id) => CARDS[id]);
+// Exercises from lessons finished before exercises were in reviews: a few join each review, newest lesson first.
+const NEW_EXERCISES_PER_REVIEW = 4;
+function unseenExercises() {
+  return LESSONS.filter((l) => P.lessons[l.id])
+    .sort((a, b) => (P.lessons[b.id].t || 0) - (P.lessons[a.id].t || 0))
+    .flatMap((l) => l.steps.filter((s) => s.t === 'code').map((s) => s.cardId))
+    .filter((id) => !P.cards[id])
+    .slice(0, NEW_EXERCISES_PER_REVIEW);
+}
+const dueCards = () => [...SRS.dueIds(P.cards, SRS.today()).filter((id) => CARDS[id]), ...unseenExercises()];
 function gradeCard(id, knewIt) {
   P.cards[id] = { ...SRS.grade(P.cards[id], knewIt, SRS.today()), t: Date.now() };
   save();
 }
+
+// Activity log: every answer, run and result, kept 14 days and synced, so it can be read back later.
+function logEvent(k, data) {
+  const t = Date.now();
+  P.log = Sync.trimLog({ ...(P.log || {}), [t.toString(36) + Math.random().toString(36).slice(2, 6)]: { t, k, ...data } });
+  save();
+}
+const clip = (s, n = 400) => (s.length > n ? s.slice(0, n) + '…' : s);
 
 // ================================================================ Python runner
 const Py = {
@@ -261,7 +283,15 @@ function codeRunner(code, opts = {}) {
     runBtn.textContent = 'Run';
 
     if (r.bootFailed) { outBox.append(el('div', { class: 'err' }, el('b', {}, "Python couldn't start."), el('p', {}, 'Close the app fully and open it again.'))); return; }
-    if (r.timeout) { outBox.append(el('div', { class: 'err' }, el('b', {}, 'Stopped after 5 seconds.'), el('p', {}, "Your code was still running. Usually that's a loop that never ends."))); return; }
+    if (opts.check && opts.onRun) {
+      const why = r.timeout ? 'stopped after 5 seconds' : r.error ? tidyError(r.error).last : r.pass ? null : checkMessage(r.failMsg || '');
+      opts.onRun({ code: clip(ed.value), pass: !!r.pass, ...(why ? { why: clip(why, 200) } : {}) });
+    }
+    if (r.timeout) {
+      outBox.append(el('div', { class: 'err' }, el('b', {}, 'Stopped after 5 seconds.'), el('p', {}, "Your code was still running. Usually that's a loop that never ends.")));
+      if (opts.check) { fails += 1; opts.onFail && opts.onFail(); if (fails >= 2 && extra) extra.classList.remove('hidden'); }
+      return;
+    }
     if (r.out) outBox.append(el('div', { class: 'label' }, 'Output'), el('pre', { class: 'out' }, r.out.replace(/\n$/, '')));
     else if (!r.error) outBox.append(el('div', { class: 'muted small' }, 'Ran fine. Nothing was printed.'));
     if (r.error) {
@@ -277,6 +307,7 @@ function codeRunner(code, opts = {}) {
         opts.onPass && opts.onPass();
       } else {
         fails += 1;
+        opts.onFail && opts.onFail();
         if (!r.error && r.failMsg) outBox.append(el('div', { class: 'warn' }, prose(checkMessage(r.failMsg), 'prose tight')));
         if (fails >= 2 && extra) extra.classList.remove('hidden');
       }
@@ -302,7 +333,7 @@ function mcq(step, onDone) {
       });
       why.append(el('p', { class: i === step.answer ? 'ok-text' : 'warn-text' }, i === step.answer ? '✓ Right.' : 'Not this one.'));
       if (step.why) why.append(prose(step.why));
-      onDone(i === step.answer);
+      onDone(i === step.answer, i);
     },
   }, opt));
   return [el('h2', { class: 'q' }, el('span', { html: inline(step.q) })), step.code ? codeBlock(step.code) : null, el('div', { class: 'choices' }, buttons), why];
@@ -485,7 +516,7 @@ function viewLesson(id) {
   const total = lesson.steps.length;
 
   if (i >= total) {
-    if (!P.lessons[id]) { P.lessons[id] = { done: true, date: SRS.today(), t: Date.now() }; save(); }
+    if (!P.lessons[id]) { P.lessons[id] = { done: true, date: SRS.today(), t: Date.now() }; save(); logEvent('lesson', { lesson: id }); }
     const nextLesson = LESSONS[LESSONS.indexOf(lesson) + 1];
     main().replaceChildren(
       el('section', { class: 'card' },
@@ -500,9 +531,11 @@ function viewLesson(id) {
   }
 
   const step = lesson.steps[i];
+  const advance = () => { lessonState.i += 1; render(); window.scrollTo(0, 0); };
   const next = el('button', { class: 'btn primary wide', type: 'button', disabled: true }, i === total - 1 ? 'Finish' : 'Continue');
   const enable = () => { next.disabled = false; };
-  next.onclick = () => { lessonState.i += 1; render(); window.scrollTo(0, 0); };
+  next.onclick = advance;
+  const firstTime = (cardId, knewIt) => { if (!P.cards[cardId]) gradeCard(cardId, knewIt); }; // reviews take it from here
 
   let body;
   if (step.t === 'learn') {
@@ -512,20 +545,30 @@ function viewLesson(id) {
       prose(step.text), step.code ? codeRunner(step.code) : null];
     enable();
   } else if (step.t === 'mcq') {
-    body = mcq(step, enable);
-  } else if (step.t === 'recall') {
-    const box = el('div');
-    box.append(...recallCard(step, (knewIt) => {
-      if (!P.cards[step.cardId]) gradeCard(step.cardId, knewIt); // first time only; reviews take it from here
-      box.replaceChildren(el('h2', { class: 'q' }, el('span', { html: inline(step.q) })), el('div', { class: 'answer' }, prose(step.a)),
-        el('p', { class: 'muted small' }, 'Added to your reviews.'));
+    body = mcq(step, (right, picked) => {
+      logEvent('mcq', { card: step.cardId, q: step.q, picked: step.options[picked], right });
+      if (!right) firstTime(step.cardId, false); // a wrong answer comes back in reviews tomorrow
       enable();
-    }).filter(Boolean));
-    body = [box];
+    });
+  } else if (step.t === 'recall') {
+    // One tap: grading moves straight on.
+    body = recallCard(step, (knewIt) => {
+      logEvent('recall', { card: step.cardId, knew: knewIt });
+      firstTime(step.cardId, knewIt);
+      advance();
+    }, 'Answer in your head first, then check. This one comes back in your reviews.');
+    next.remove();
   } else if (step.t === 'code') {
-    const skip = el('button', { class: 'btn ghost wide hidden', type: 'button', onclick: () => { lessonState.i += 1; render(); window.scrollTo(0, 0); } }, 'Skip for now');
+    let failed = false, shown = false;
+    const skip = el('button', { class: 'btn ghost wide hidden', type: 'button', onclick: () => { logEvent('skip', { card: step.cardId }); firstTime(step.cardId, false); advance(); } }, 'Skip for now');
     body = [el('div', { class: 'label' }, 'Your turn'), prose(step.task),
-      codeRunner(step.starter, { check: step.check, hint: step.hint, solution: step.solution, onPass: enable, onAnswerShown: () => skip.classList.remove('hidden') }), skip];
+      codeRunner(step.starter, {
+        check: step.check, hint: step.hint, solution: step.solution,
+        onRun: (r) => logEvent('run', { card: step.cardId, ...r }),
+        onFail: () => { failed = true; },
+        onPass: () => { firstTime(step.cardId, !failed && !shown); enable(); },
+        onAnswerShown: () => { shown = true; logEvent('answer', { card: step.cardId }); skip.classList.remove('hidden'); },
+      }), skip];
   }
 
   main().replaceChildren(
@@ -533,7 +576,7 @@ function viewLesson(id) {
       el('div', { style: `width:${(i / total) * 100}%` })),
     el('p', { class: 'crumb' }, el('a', { href: '#/' }, '‹ Home'), ' · ', lesson.title),
     el('section', { class: 'card step' }, body),
-    next);
+    step.t === 'recall' ? null : next);
 }
 
 // ---------------------------------------------------------------- review
@@ -552,19 +595,39 @@ function viewReview() {
   const id = s.queue[0];
   const card = CARDS[id];
   const remaining = s.queue.length;
+  const finish = (knewIt) => {
+    s.queue.shift();
+    if (!s.requeued.has(id)) { // the first answer is the one that counts
+      gradeCard(id, knewIt);
+      logEvent('review', { card: id, knew: knewIt });
+      knewIt ? s.knew++ : s.missed++;
+    }
+    if (!knewIt && !s.requeued.has(id)) { s.requeued.add(id); s.queue.push(id); } // see it once more before finishing
+    render(); window.scrollTo(0, 0);
+  };
+
+  let body;
+  if (card.t === 'code') {
+    // Counts as known only if it ran right with no wrong runs and without seeing the answer.
+    let failed = false, shown = false;
+    const next = el('button', { class: 'btn primary wide hidden', type: 'button', onclick: () => finish(!failed && !shown) }, 'Next');
+    body = [el('div', { class: 'label' }, 'Your turn'), prose(card.task),
+      codeRunner(card.starter, {
+        check: card.check, hint: card.hint, solution: card.solution,
+        onRun: (r) => logEvent('run', { card: id, review: true, ...r }),
+        onFail: () => { failed = true; },
+        onPass: () => next.classList.remove('hidden'),
+        onAnswerShown: () => { shown = true; logEvent('answer', { card: id, review: true }); next.classList.remove('hidden'); },
+      }), next];
+  } else if (card.t === 'mcq') {
+    const next = el('button', { class: 'btn primary wide hidden', type: 'button' }, 'Next');
+    body = [...mcq(card, (right) => { next.onclick = () => finish(right); next.classList.remove('hidden'); }), next];
+  } else {
+    body = recallCard(card, finish);
+  }
   main().replaceChildren(
     el('p', { class: 'crumb' }, el('a', { href: '#/', onclick: () => { reviewState = null; } }, '‹ Home'), ` · ${remaining} left`),
-    el('section', { class: 'card step' },
-      el('div', { class: 'label' }, card.lessonTitle),
-      recallCard(card, (knewIt) => {
-        s.queue.shift();
-        if (!s.requeued.has(id)) { // the first answer is the one that counts
-          gradeCard(id, knewIt);
-          knewIt ? s.knew++ : s.missed++;
-        }
-        if (!knewIt && !s.requeued.has(id)) { s.requeued.add(id); s.queue.push(id); } // see it once more before finishing
-        render();
-      })));
+    el('section', { class: 'card step' }, el('div', { class: 'label' }, card.lessonTitle), body));
 }
 
 // ---------------------------------------------------------------- job tryout
@@ -607,7 +670,7 @@ function viewRole(id) {
       el('p', { class: 'muted small' }, `Imagine doing ${role.title.toLowerCase()} work most days. Go with your gut.`),
       el('div', { class: 'choices' }, [5, 4, 3, 2, 1].map((n) => el('button', {
         class: `choice${prev === n ? ' right' : ''}`, type: 'button',
-        onclick: () => { const now = Date.now(); P.roles[id] = { rating: n, date: SRS.today(), ratedAt: now, t: now }; save(); roleState = null; location.hash = '#/'; toast('Saved'); },
+        onclick: () => { const now = Date.now(); P.roles[id] = { rating: n, date: SRS.today(), ratedAt: now, t: now }; save(); logEvent('tryout', { role: id, rating: n }); roleState = null; location.hash = '#/'; toast('Saved'); },
       }, RATING_LABELS[n]))),
     ];
     next.remove();

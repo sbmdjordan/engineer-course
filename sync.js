@@ -7,9 +7,24 @@ const Sync = (() => {
   const CODE_KEY = 'ec_sync_code';
   const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
+  // The activity log keeps the last LOG_DAYS days (counted from its newest entry, so every
+  // device trims identically) and at most LOG_MAX entries.
+  const LOG_DAYS = 14, LOG_MAX = 500;
+  function trimLog(log) {
+    const ids = Object.keys(log || {}).filter((id) => log[id] && typeof log[id].t === 'number');
+    if (!ids.length) return {};
+    const newest = Math.max(...ids.map((id) => log[id].t));
+    const keep = ids.filter((id) => log[id].t >= newest - LOG_DAYS * 864e5)
+      .sort((x, y) => (log[y].t - log[x].t) || (x < y ? 1 : x > y ? -1 : 0))
+      .slice(0, LOG_MAX);
+    const out = {};
+    for (const id of keep) out[id] = log[id];
+    return out;
+  }
+
   function merge(a, b) {
-    const out = { lessons: {}, cards: {}, roles: {} };
-    for (const part of ['lessons', 'cards', 'roles']) {
+    const out = { lessons: {}, cards: {}, roles: {}, log: {} };
+    for (const part of ['lessons', 'cards', 'roles', 'log']) {
       const A = (a && a[part]) || {}, B = (b && b[part]) || {};
       for (const id of new Set([...Object.keys(A), ...Object.keys(B)])) {
         const x = A[id], y = B[id];
@@ -19,6 +34,7 @@ const Sync = (() => {
         else out[part][id] = JSON.stringify(y) > JSON.stringify(x) ? y : x; // same moment: pick the same one on every device
       }
     }
+    out.log = trimLog(out.log);
     return out;
   }
 
@@ -58,7 +74,7 @@ const Sync = (() => {
     return request(code, 'PUT', local);
   }
 
-  return { URL_BASE, merge, newCode, cleanCode, pretty, getCode, setCode, run, request };
+  return { URL_BASE, merge, trimLog, newCode, cleanCode, pretty, getCode, setCode, run, request };
 })();
 
 if (typeof module !== 'undefined') module.exports = Sync;

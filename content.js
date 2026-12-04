@@ -5,7 +5,8 @@
 //             code {task, starter, check, hint, solution}
 // Checks are Python run after the learner's code, in the same namespace, with:
 //   _out (what was printed) · _code (their code) · _run(src) → printed text · _call(fn, *args) → (printed, returned)
-// Recall steps become spaced-repetition cards, keyed "<lesson id>:r<n>". Never renumber lesson ids.
+// Review cards: recall "<lesson id>:r<n>", exercises ":c<n>", questions answered wrong ":m<n>" (numbered per kind).
+// Never rename lesson ids or reorder steps of the same kind within a lesson.
 
 const STAGES = [
   {

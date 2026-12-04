@@ -3,18 +3,32 @@
 // and merges what a device sends with what it already holds, so two devices can never
 // overwrite each other. Progress holds no personal data.
 const CODE = /^[0-9A-HJKMNP-TV-Z]{16}$/; // Crockford base32, 16 chars
-const MAX_BYTES = 200_000;
+const MAX_BYTES = 500_000; // progress plus up to 500 log entries (code capped at 400 characters each)
 const KEEP_MS = 400 * 24 * 60 * 60 * 1000; // a store unused for ~13 months deletes itself
 
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 export function isProgress(s) {
-  return !!s && typeof s === 'object' && !Array.isArray(s) &&
-    ['lessons', 'cards', 'roles'].every((k) => s[k] && typeof s[k] === 'object' && !Array.isArray(s[k]));
+  return isObj(s) && ['lessons', 'cards', 'roles'].every((k) => isObj(s[k])) && (s.log === undefined || isObj(s.log));
 }
 
-// Same rule as the app's sync.js (unit tests check they agree): newest change per item wins.
+// Same rules as the app's sync.js (unit tests check they agree).
+const LOG_DAYS = 14, LOG_MAX = 500;
+export function trimLog(log) {
+  const ids = Object.keys(log || {}).filter((id) => log[id] && typeof log[id].t === 'number');
+  if (!ids.length) return {};
+  const newest = Math.max(...ids.map((id) => log[id].t));
+  const keep = ids.filter((id) => log[id].t >= newest - LOG_DAYS * 864e5)
+    .sort((x, y) => (log[y].t - log[x].t) || (x < y ? 1 : x > y ? -1 : 0))
+    .slice(0, LOG_MAX);
+  const out = {};
+  for (const id of keep) out[id] = log[id];
+  return out;
+}
+
+// Newest change per item wins; the activity log is combined, then trimmed.
 export function merge(a, b) {
-  const out = { lessons: {}, cards: {}, roles: {} };
-  for (const part of ['lessons', 'cards', 'roles']) {
+  const out = { lessons: {}, cards: {}, roles: {}, log: {} };
+  for (const part of ['lessons', 'cards', 'roles', 'log']) {
     const A = (a && a[part]) || {}, B = (b && b[part]) || {};
     for (const id of new Set([...Object.keys(A), ...Object.keys(B)])) {
       const x = A[id], y = B[id];
@@ -24,6 +38,7 @@ export function merge(a, b) {
       else out[part][id] = JSON.stringify(y) > JSON.stringify(x) ? y : x;
     }
   }
+  out.log = trimLog(out.log);
   return out;
 }
 

@@ -56,6 +56,8 @@ def sync_test(browser, p, url, ok):
 
     rate(a, url, "gtm", "Energised me")
     a.wait_for_timeout(3500)  # sync runs 2s after a change
+    stored = a.evaluate("c => Sync.request(c, 'GET')", code.replace("-", ""))
+    ok(any(e.get("k") == "tryout" for e in (stored.get("log") or {}).values()), "activity log reaches the sync store")
 
     # Wrong code is refused, not silently accepted.
     b.goto(url + "#/sync")
@@ -186,10 +188,10 @@ def main():
             page.get_by_role("button", name="Continue").click()
         page.get_by_role("button", name="2 + 2").click()
         page.get_by_role("button", name="Continue").click()
-        for _ in range(2):
+        for n in range(2):
             page.get_by_role("button", name="Show answer").click()
-            page.get_by_role("button", name="Knew it").click()
-            page.get_by_role("button", name="Continue").click()
+            page.get_by_role("button", name="Knew it").click()  # one tap moves straight on, no extra Continue
+            ok(page.evaluate("lessonState.i") == 4 + n, f"recall card {n + 1} moves on in one tap")
         page.locator("textarea.code-input").fill('print("Hello, Busan")')
         page.screenshot(path=os.path.join(SHOTS, "exercise.png"), full_page=True)
         page.get_by_role("button", name="Run").click()
@@ -198,7 +200,15 @@ def main():
         expect(page.get_by_role("heading", name="✓ Lesson done")).to_be_visible()
         prog = page.evaluate("JSON.parse(localStorage.getItem('ec_progress_v1'))")
         ok(prog["lessons"].get("s1-01", {}).get("done") is True, "lesson saved as done")
-        ok(len(prog["cards"]) == 2, "lesson questions added to reviews")
+        ok(sorted(prog["cards"]) == ["s1-01:c1", "s1-01:r1", "s1-01:r2"], f"recall questions and the exercise added to reviews ({sorted(prog['cards'])})")
+        kinds = sorted({e["k"] for e in prog.get("log", {}).values()})
+        ok(kinds == ["lesson", "mcq", "recall", "run"], f"activity log records the lesson ({kinds})")
+
+        # A question answered wrong in a lesson joins the reviews.
+        page.goto(url + "#/lesson/s1-02")
+        page.evaluate("lessonState = {id: 's1-02', i: 3}; render()")
+        page.get_by_role("button", name="40", exact=True).click()
+        ok(page.evaluate("!!P.cards['s1-02:m1']"), "wrong lesson question added to reviews")
 
         # A wrong answer shows the plain-English check message.
         page.goto(url + "#/lesson/s1-03")
@@ -219,15 +229,43 @@ def main():
             localStorage.setItem('ec_progress_v1', JSON.stringify(p)); }""")
         page.goto(url + "#/")
         page.reload()
-        page.get_by_role("link", name="Review · 2 due").click()
-        page.get_by_role("button", name="Show answer").click()
-        page.get_by_role("button", name="Didn't know").click()
-        page.get_by_role("button", name="Show answer").click()
-        page.get_by_role("button", name="Knew it").click()
-        page.get_by_role("button", name="Show answer").click()  # missed card comes back once
-        page.get_by_role("button", name="Knew it").click()
-        expect(page.get_by_text("Done. You knew 1.")).to_be_visible()
-        ok(True, "review session completes, missed card repeats")
+        page.get_by_role("link", name="Review · 4 due").click()
+        # Recall r1: didn't know. Exercise: one wrong run first, so it counts as missed. The rest: right.
+        seen = []
+        expect(page.get_by_text("4 left")).to_be_visible()
+        for _ in range(8):
+            if page.evaluate("!reviewState"):
+                break
+            cid = page.evaluate("reviewState.queue[0]")
+            kind = page.evaluate("CARDS[reviewState.queue[0]].t")
+            first = cid not in seen
+            seen.append(cid)
+            if kind == "recall":
+                page.get_by_role("button", name="Show answer").click()
+                page.get_by_role("button", name="Didn't know" if cid == "s1-01:r1" and first else "Knew it").click()
+            elif kind == "code":
+                if first:
+                    page.locator("textarea.code-input").fill('print("Hello Busan")')
+                    page.get_by_role("button", name="Run").click()
+                    expect(page.locator(".warn")).to_be_visible(timeout=20000)
+                    page.screenshot(path=os.path.join(SHOTS, "review-exercise.png"), full_page=True)
+                page.locator("textarea.code-input").fill('print("Hello, Busan")')
+                page.get_by_role("button", name="Run").click()
+                expect(page.locator(".ok")).to_have_text("✓ Correct", timeout=20000)
+                page.get_by_role("button", name="Next").click()
+            elif kind == "mcq":
+                page.get_by_role("button", name="55", exact=True).click()
+                page.get_by_role("button", name="Next").click()
+        expect(page.get_by_text("Done. You knew 2.")).to_be_visible()
+        ok(seen.count("s1-01:r1") == 2 and seen.count("s1-01:c1") == 2, f"missed recall and exercise both repeat ({seen})")
+        ok(page.evaluate("P.cards['s1-01:c1'].box") == 0, "exercise with a wrong run comes back tomorrow")
+        ok(page.evaluate("P.cards['s1-02:m1'].box") == 1, "question answered right in review moves on")
+
+        # Lessons finished before exercises were in reviews: their exercises join, a few at a time.
+        added = page.evaluate("""() => { P.lessons['s1-02'] = {done: true, t: Date.now()}; P.lessons['s1-03'] = {done: true, t: 1};
+                                         return unseenExercises(); }""")
+        ok(added[0] == "s1-02:c1" and len(added) <= 4 and "s1-01:c1" not in added, f"older lessons' exercises join reviews, newest first ({added})")
+        page.evaluate("delete P.lessons['s1-02']; delete P.lessons['s1-03']; save()")
 
         # Job tryouts: rate three, see a leaning.
         for rid, rating in (("gtm", "Energised me"), ("growth", "Neutral"), ("fullstack", "Drained me")):

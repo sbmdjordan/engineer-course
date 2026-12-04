@@ -69,6 +69,30 @@ assert(m1.cards.y && m1.cards.z, 'cards only on one side are kept');
 assert.strictEqual(m1.roles.gtm.rating, 5, 'newer tryout rating wins');
 assert.deepStrictEqual(Sync.merge(phone, null), Sync.merge(phone, { lessons: {}, cards: {}, roles: {} }), 'empty remote is safe');
 assert.strictEqual(Sync.merge({ lessons: { a: { done: true } }, cards: {}, roles: {} }, { lessons: { a: { done: true, t: 1 } }, cards: {}, roles: {} }).lessons.a.t, 1, 'old records without t lose to timed ones');
+// ---- activity log: both devices' entries kept, trimmed the same way everywhere
+const day = 864e5, T = 1_800_000_000_000;
+const logA = { lessons: {}, cards: {}, roles: {}, log: { a1: { t: T, k: 'mcq' }, old: { t: T - 15 * day, k: 'run' } } };
+const logB = { lessons: {}, cards: {}, roles: {}, log: { b1: { t: T + 1, k: 'run' } } };
+const lm = Sync.merge(logA, logB);
+assert.deepStrictEqual(Object.keys(lm.log).sort(), ['a1', 'b1'], 'log entries from both kept, older than 14 days dropped');
+assert.deepStrictEqual(Sync.merge(logB, logA), lm, 'log merge same either way round');
+assert.deepStrictEqual(Sync.merge(phone, laptop).log, {}, 'progress from before the log still merges');
+const big = {};
+for (let i = 0; i < 600; i++) big['e' + i] = { t: T + i, k: 'run' };
+const trimmed = Sync.trimLog(big);
+assert.strictEqual(Object.keys(trimmed).length, 500, 'log capped at 500 entries');
+assert(trimmed.e599 && !trimmed.e0, 'cap keeps the newest');
+assert.deepStrictEqual(Sync.trimLog(null), {}, 'no log is safe');
+
+// ---- review cards: every recall step and exercise has a card id, numbered per kind within its lesson
+const cardIds = new Set();
+for (const st of STAGES) for (const l of st.lessons || []) {
+  const n = { recall: 0, code: 0, mcq: 0 }, letter = { recall: 'r', code: 'c', mcq: 'm' };
+  for (const s of l.steps) if (letter[s.t]) { n[s.t] += 1; cardIds.add(`${l.id}:${letter[s.t]}${n[s.t]}`); }
+}
+assert(cardIds.has('s1-01:r1') && cardIds.has('s1-01:c1') && cardIds.has('s1-01:m1'), 'card ids keep their format (old ids must not change)');
+assert(!cardIds.has('s1-01:r3'), 'lesson 1 has exactly two recall cards');
+
 assert.strictEqual(Sync.cleanCode('abcd-efgh-jkmn-pq rs'), 'ABCDEFGHJKMNPQRS', 'code typed loosely is accepted');
 assert.strictEqual(Sync.cleanCode('oooo-iiii-llll-0000'), '0000111111110000', 'O, I, L read as 0 and 1');
 assert.strictEqual(Sync.cleanCode('too-short'), null, 'short code refused');
@@ -76,10 +100,11 @@ assert.strictEqual(Sync.cleanCode('UUUU-UUUU-UUUU-UUUU'), null, 'U is not in the
 
 // ---- the server merges exactly like the app (checked async, at the end)
 const serverCheck = import('../sync-server/worker.mjs').then((server) => {
-  for (const [x, y] of [[phone, laptop], [laptop, phone], [phone, null], [null, laptop]]) {
+  for (const [x, y] of [[phone, laptop], [laptop, phone], [phone, null], [null, laptop], [logA, logB], [logB, phone], [{ lessons: {}, cards: {}, roles: {}, log: big }, logA]]) {
     assert.deepStrictEqual(server.merge(x, y), Sync.merge(x, y), 'server and app merge the same way');
   }
   assert(server.isProgress(phone) && !server.isProgress({ x: 1 }) && !server.isProgress([]), 'server shape check');
+  assert(server.isProgress(logA) && !server.isProgress({ ...logA, log: [] }), 'server accepts a log object, refuses a bad one');
 });
 
 // ---- offline copy will update on phones

@@ -84,7 +84,7 @@ Profile (re-run 2026-12-01 when sync added a server): static app on GitHub Pages
 **2026-12-04: exercises in reviews, wrong lesson questions in reviews, one-tap recall, activity log.** Sync server redeployed with the log-aware merge first (old app copies stay compatible: they drop the log locally, the server keeps it). Full smoke test passed locally.
 
 ## Next steps
-- Get his sync code into `.env` as `SYNC_CODE=` so `tools/activity.js` can read his log. Asked 2026-12-04.
+- His sync code is in `.env` (2026-12-04, checked valid). `tools/activity.js` reads his log; it was empty that day because his phone hadn't loaded the update yet.
 - Jordan: open the link on his phone, add to home screen, wait for "Works offline ✓", start lesson 1 and do at least 3 tryouts.
 - Build Stage 2–5 lessons **in the order his top tryout job gives** (home screen shows it), once he's through Stage 1 or asks.
 
